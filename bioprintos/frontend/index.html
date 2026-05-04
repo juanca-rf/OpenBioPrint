@@ -1,0 +1,1402 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BioPrintOS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/style.css">
+    <!-- Three.js importmap -->
+    <script type="importmap">
+    {
+      "imports": {
+        "three":          "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/":  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+    </script>
+  </head>
+  <body class="flex flex-col h-screen w-full bg-white text-slate-900 overflow-hidden font-sans">
+
+    <!-- Hidden STL file input -->
+    <input type="file" id="stl-input" accept=".stl" class="hidden" />
+
+
+    <!-- Add / Edit Printer Modal -->
+    <div id="modal-add-printer" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div class="bg-white rounded-xl shadow-2xl w-[560px] max-h-[85vh] flex flex-col">
+        <!-- Header -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 shrink-0">
+          <h3 id="modal-printer-title" class="font-bold text-lg">Add Printer</h3>
+          <button id="modal-printer-x" class="p-1.5 rounded hover:bg-slate-100 text-slate-400">
+            <i data-lucide="x" class="h-4 w-4"></i>
+          </button>
+        </div>
+        <!-- Scrollable body -->
+        <div class="overflow-y-auto flex-1 px-6 py-4 space-y-5">
+
+          <!-- Machine -->
+          <section class="space-y-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Machine</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="col-span-2 space-y-1">
+                <label class="text-sm font-medium">Name</label>
+                <input id="modal-printer-name" type="text" placeholder="e.g. BioBot 3.0"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-sm font-medium">Manufacturer</label>
+                <input id="modal-printer-manufacturer" type="text" placeholder="e.g. Generic"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-sm font-medium">Extruders</label>
+                <input id="modal-printer-extruder-count" type="number" min="1" max="8" value="3"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="col-span-2 space-y-1">
+                <label class="text-sm font-medium">G-code flavor</label>
+                <select id="modal-printer-gcode-flavor"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0088CC]">
+                  <option value="klipper">Klipper</option>
+                  <option value="marlin">Marlin</option>
+                  <option value="reprap">RepRap / Sprinter</option>
+                  <option value="smoothie">Smoothieware</option>
+                  <option value="repetier">Repetier</option>
+                  <option value="makerware">MakerWare</option>
+                  <option value="no-extrusion">No extrusion</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <hr class="border-slate-100" />
+
+          <!-- Connection -->
+          <section class="space-y-3">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Connection</p>
+              <button id="btn-printer-scan" type="button"
+                class="text-[10px] font-bold uppercase tracking-wider text-[#0088CC] hover:text-[#0077BB] flex items-center gap-1">
+                <i data-lucide="radar" class="h-3 w-3"></i> Scan
+              </button>
+            </div>
+            <datalist id="datalist-serial-ports"></datalist>
+            <datalist id="datalist-klipper-hosts"></datalist>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="col-span-2 space-y-1">
+                <label class="text-sm font-medium">Connection Type</label>
+                <select id="modal-printer-conn-type"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0088CC]">
+                  <option value="mock">Mock / Simulator</option>
+                  <option value="serial">USB / Serial (COM)</option>
+                  <option value="network">WiFi / Network (Moonraker)</option>
+                </select>
+              </div>
+
+              <!-- Serial Fields -->
+              <div id="conn-fields-serial" class="col-span-2 hidden grid grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label class="text-sm font-medium">Port <span class="text-[10px] text-slate-400">(e.g. COM3, /dev/ttyUSB0)</span></label>
+                  <input id="modal-printer-conn-port" type="text" list="datalist-serial-ports" placeholder="COM3"
+                    class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+                </div>
+                <div class="space-y-1">
+                  <label class="text-sm font-medium">Baudrate</label>
+                  <select id="modal-printer-conn-baud"
+                    class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0088CC]">
+                    <option value="9600">9600</option>
+                    <option value="19200">19200</option>
+                    <option value="38400">38400</option>
+                    <option value="57600">57600</option>
+                    <option value="115200" selected>115200</option>
+                    <option value="250000">250000</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Network Fields -->
+              <div id="conn-fields-network" class="col-span-2 hidden space-y-3">
+                <div class="space-y-1">
+                  <label class="text-sm font-medium">IP / Host <span class="text-[10px] text-slate-400">(e.g. 192.168.1.50 or moonraker.local)</span></label>
+                  <input id="modal-printer-conn-host" type="text" list="datalist-klipper-hosts" placeholder="192.168.1.50"
+                    class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+                </div>
+                <div class="space-y-1">
+                  <label class="text-sm font-medium">API Key <span class="text-[10px] text-slate-400">(optional)</span></label>
+                  <input id="modal-printer-conn-apikey" type="text" placeholder="..."
+                    class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+                </div>
+                <div class="space-y-1">
+                  <label class="text-sm font-medium">Mode</label>
+                  <select id="modal-printer-conn-mode"
+                    class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0088CC]">
+                    <option value="upload" selected>Upload + Print (recommended)</option>
+                    <option value="stream">Stream (debug, line-by-line)</option>
+                  </select>
+                  <p class="text-[10px] text-slate-400">Upload sube el .gcode entero a Klipper. Stream envía línea por línea (habilita Step Line / Motion).</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Test connection -->
+            <div class="flex items-center gap-2 pt-1">
+              <button id="btn-printer-test" type="button"
+                class="h-7 px-3 rounded-md border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+                <i data-lucide="plug-zap" class="h-3.5 w-3.5"></i> Test Connection
+              </button>
+              <span id="printer-test-result" class="text-[11px] text-slate-400"></span>
+            </div>
+          </section>
+
+          <hr class="border-slate-100" />
+
+          <!-- Build Volume -->
+          <section class="space-y-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Build Volume</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="col-span-2 space-y-1">
+                <label class="text-sm font-medium">Bed shape</label>
+                <select id="modal-printer-bed-shape"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0088CC]">
+                  <option value="rectangular">Rectangular</option>
+                  <option value="circular">Circular</option>
+                </select>
+              </div>
+              <!-- Rectangular -->
+              <div id="bed-fields-rect" class="col-span-2 grid grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label class="text-sm font-medium">Width (X) <span class="font-normal text-slate-400">mm</span></label>
+                  <input id="modal-printer-bed-x" type="number" min="1" value="200"
+                    class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+                </div>
+                <div class="space-y-1">
+                  <label class="text-sm font-medium">Depth (Y) <span class="font-normal text-slate-400">mm</span></label>
+                  <input id="modal-printer-bed-y" type="number" min="1" value="200"
+                    class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+                </div>
+              </div>
+              <!-- Circular -->
+              <div id="bed-fields-circular" class="col-span-2 hidden space-y-1">
+                <label class="text-sm font-medium">Diameter <span class="font-normal text-slate-400">mm</span></label>
+                <input id="modal-printer-bed-diameter" type="number" min="1" value="200"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="col-span-2 space-y-1">
+                <label class="text-sm font-medium">Max Z height <span class="font-normal text-slate-400">mm</span></label>
+                <input id="modal-printer-bed-z" type="number" min="1" value="200"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+            </div>
+          </section>
+
+          <hr class="border-slate-100" />
+
+          <!-- Speeds -->
+          <section class="space-y-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Speed Limits</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label class="text-sm font-medium">Max print speed <span class="font-normal text-slate-400">mm/s</span></label>
+                <input id="modal-printer-max-speed" type="number" min="1" value="200"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-sm font-medium">Max travel speed <span class="font-normal text-slate-400">mm/s</span></label>
+                <input id="modal-printer-max-travel" type="number" min="1" value="250"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+            </div>
+          </section>
+
+          <hr class="border-slate-100" />
+
+          <!-- Temperatures -->
+          <section class="space-y-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Temperature Limits</p>
+            <div class="space-y-1">
+              <label class="text-sm font-medium">Max bed temp <span class="font-normal text-slate-400">°C</span></label>
+              <input id="modal-printer-max-bed-temp" type="number" min="0" value="110"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+            </div>
+          </section>
+
+          <hr class="border-slate-100" />
+
+          <!-- Custom G-code -->
+          <section class="space-y-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Custom G-code</p>
+            <div class="space-y-3">
+              <div class="space-y-1">
+                <label class="text-sm font-medium">Start G-code</label>
+                <textarea id="modal-printer-start-gcode" rows="4"
+                  placeholder="; Commands to run before print starts..."
+                  class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#0088CC] resize-none"></textarea>
+              </div>
+              <div class="space-y-1">
+                <label class="text-sm font-medium">End G-code</label>
+                <textarea id="modal-printer-end-gcode" rows="4"
+                  placeholder="; Commands to run after print ends..."
+                  class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#0088CC] resize-none"></textarea>
+              </div>
+            </div>
+          </section>
+
+        </div>
+        <!-- Footer -->
+        <div class="flex gap-2 px-6 py-4 border-t border-slate-200 shrink-0">
+          <button id="modal-printer-cancel" class="flex-1 h-9 rounded-md border border-slate-200 text-sm font-medium hover:bg-slate-50">Cancel</button>
+          <button id="modal-printer-save" class="flex-1 h-9 rounded-md bg-[#0088CC] hover:bg-[#0077BB] text-white text-sm font-medium">Add Printer</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add / Edit Tool Modal -->
+    <div id="modal-add-tool" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div class="bg-white rounded-xl shadow-2xl w-[460px] max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between px-6 pt-5 pb-3 shrink-0">
+          <h3 id="modal-tool-title" class="font-bold text-lg">Add Tool</h3>
+        </div>
+        <div class="px-6 pb-2 overflow-y-auto flex-1 space-y-4">
+          <!-- Identity -->
+          <div class="space-y-3">
+            <div class="space-y-1">
+              <label class="text-sm font-medium">Name</label>
+              <input id="modal-tool-name" type="text" placeholder="e.g. Bioink Head"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+            </div>
+            <div class="flex gap-3">
+              <div class="flex-1 space-y-1">
+                <label class="text-sm font-medium">Firmware index</label>
+                <input id="modal-tool-index" type="number" min="0" value="0"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="flex-1 space-y-1">
+                <label class="text-sm font-medium">Nozzle Ø mm</label>
+                <input id="modal-tool-nozzle" type="number" step="0.1" value="0.4"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+            </div>
+            <div class="space-y-1">
+              <label class="text-sm font-medium">Type</label>
+              <select id="modal-tool-type"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0088CC]">
+                <option value="syringe_pump">Syringe Pump (Bioink)</option>
+                <option value="pneumatic">Pneumatic Dispenser</option>
+                <option value="thermoplastic_extruder">Thermoplastic Extruder (FDM)</option>
+                <option value="inkjet">Inkjet</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+          </div>
+          <hr class="border-slate-100" />
+          <!-- Thermal -->
+          <div class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Thermal</p>
+            <div class="space-y-1">
+              <label class="text-sm font-medium">Temperature <span class="font-normal text-slate-400">°C &nbsp;(0 = no auto-heating)</span></label>
+              <input id="modal-tool-temperature" type="number" step="0.5" min="0" max="500" value="0"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+            </div>
+          </div>
+          <hr class="border-slate-100" />
+          <!-- Offsets -->
+          <div class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tool Offsets</p>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="space-y-1">
+                <label class="text-sm font-medium">X <span class="font-normal text-slate-400">mm</span></label>
+                <input id="modal-tool-offset-x" type="number" step="0.1" value="0"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-sm font-medium">Y <span class="font-normal text-slate-400">mm</span></label>
+                <input id="modal-tool-offset-y" type="number" step="0.1" value="0"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-sm font-medium">Z <span class="font-normal text-slate-400">mm</span></label>
+                <input id="modal-tool-offset-z" type="number" step="0.1" value="0"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0088CC]" />
+              </div>
+            </div>
+          </div>
+          <hr class="border-slate-100" />
+          <!-- G-code -->
+          <div class="space-y-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">G-code</p>
+            <div class="space-y-1">
+              <label class="text-sm font-medium">Activation G-code <span class="font-normal text-slate-400">runs when switching TO this tool</span></label>
+              <textarea id="modal-tool-activation-gcode" rows="3"
+                placeholder="; e.g. M104 S200 ; set temp&#10;; M109 S200 ; wait for temp"
+                class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#0088CC] resize-none"></textarea>
+            </div>
+            <div class="space-y-1">
+              <label class="text-sm font-medium">Deactivation G-code <span class="font-normal text-slate-400">runs when switching AWAY from this tool</span></label>
+              <textarea id="modal-tool-deactivation-gcode" rows="3"
+                placeholder="; e.g. M104 S0 ; cool down&#10;; G1 E-2 F3000 ; retract"
+                class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#0088CC] resize-none"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="flex gap-2 px-6 py-4 border-t border-slate-200 shrink-0">
+          <button id="modal-tool-cancel" class="flex-1 h-9 rounded-md border border-slate-200 text-sm font-medium hover:bg-slate-50">Cancel</button>
+          <button id="modal-tool-save" class="flex-1 h-9 rounded-md bg-[#0088CC] hover:bg-[#0077BB] text-white text-sm font-medium">Add Tool</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Segment Edit Modal -->
+    <div id="modal-segment-edit" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div class="bg-white rounded-xl shadow-2xl w-[480px] max-h-[85vh] flex flex-col">
+
+        <!-- Header -->
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
+          <div class="flex items-center gap-2">
+            <span id="seg-edit-role-badge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-pink-100 text-pink-700"></span>
+            <h3 class="font-bold text-base">Edit Segment</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="seg-edit-close" class="p-1.5 rounded hover:bg-slate-100 text-slate-400">
+              <i data-lucide="x" class="h-4 w-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Body -->
+        <div class="overflow-y-auto flex-1 px-5 py-4 space-y-4">
+
+          <!-- Coordinates -->
+          <section class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Target Coordinates (mm)</p>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500">X</label>
+                <input id="seg-edit-x" type="number" step="0.01" class="seg-edit-field h-8 w-full rounded-md border border-slate-200 px-2 text-sm font-mono" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500">Y</label>
+                <input id="seg-edit-y" type="number" step="0.01" class="seg-edit-field h-8 w-full rounded-md border border-slate-200 px-2 text-sm font-mono" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500">Z</label>
+                <input id="seg-edit-z" type="number" step="0.001" class="seg-edit-field h-8 w-full rounded-md border border-slate-200 px-2 text-sm font-mono" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Motion -->
+          <section class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Motion</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500">Speed F (mm/min)</label>
+                <input id="seg-edit-speed" type="number" step="10" min="0" class="seg-edit-field h-8 w-full rounded-md border border-slate-200 px-2 text-sm font-mono" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500">Extrusion E (mm)</label>
+                <input id="seg-edit-e" type="number" step="0.001" class="seg-edit-field h-8 w-full rounded-md border border-slate-200 px-2 text-sm font-mono" placeholder="(none for travel)" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Classification -->
+          <section class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Classification</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500">Role</label>
+                <select id="seg-edit-role" class="seg-edit-field h-8 w-full rounded-md border border-slate-200 px-2 text-sm" onchange="_onSegEditRoleChange(this.value)">
+                  <option value="perimeter">Perimeter</option>
+                  <option value="infill">Infill</option>
+                  <option value="pore_injection">Pore Injection</option>
+                  <option value="pore_fill">Pore Fill</option>
+                  <option value="support">Support</option>
+                  <option value="travel">Travel</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500">Tool</label>
+                <select id="seg-edit-tool" class="seg-edit-field h-8 w-full rounded-md border border-slate-200 px-2 text-sm">
+                  <!-- populated dynamically -->
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <!-- Pore Injection -->
+          <section id="seg-edit-pore-section" class="hidden space-y-2 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-cyan-700">Pore Injection</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="text-xs text-cyan-700">Speed (mm/min)</label>
+                <input id="seg-edit-inject-speed" type="number" step="10" min="0" class="h-8 w-full rounded-md border border-cyan-200 bg-white px-2 text-sm font-mono" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs text-cyan-700">Volume (mm)</label>
+                <input id="seg-edit-inject-vol" type="number" step="0.01" min="0" class="h-8 w-full rounded-md border border-cyan-200 bg-white px-2 text-sm font-mono" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Speed bar -->
+          <section class="rounded-lg bg-slate-50 px-3 py-2 flex items-center gap-3">
+            <div class="flex-1">
+              <div class="text-xs text-slate-500 mb-1">Speed % of layer max</div>
+              <div class="h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div id="seg-edit-speed-bar" class="h-full rounded-full bg-[#0088CC] transition-all" style="width:0%"></div>
+              </div>
+            </div>
+            <span id="seg-edit-speed-pct" class="text-sm font-mono font-bold text-slate-600 w-10 text-right">0%</span>
+          </section>
+
+          <!-- Raw G-code -->
+          <section class="space-y-1">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Raw G-code</p>
+              <span id="seg-edit-line-number" class="text-xs font-mono text-slate-400"></span>
+            </div>
+            <textarea id="seg-edit-raw" rows="2" class="seg-edit-field w-full rounded-md border border-slate-200 px-2 py-1 text-xs font-mono resize-none"></textarea>
+            <p class="text-[11px] text-slate-400">Editing raw G-code overrides all fields above on Apply.</p>
+          </section>
+
+        </div>
+
+        <!-- Footer -->
+        <div class="flex items-center gap-2 px-5 py-4 border-t border-slate-200 shrink-0">
+          <button id="seg-edit-revert" class="h-9 px-3 rounded-md border border-slate-200 text-sm text-slate-600 hover:bg-slate-50">
+            Revert
+          </button>
+          <div class="flex-1"></div>
+          <button id="seg-edit-cancel" class="h-9 px-3 rounded-md border border-slate-200 text-sm font-medium hover:bg-slate-50">
+            Cancel
+          </button>
+          <button id="seg-edit-apply" class="h-9 px-4 rounded-md bg-[#0088CC] hover:bg-[#0077BB] text-white text-sm font-medium">
+            Apply
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- [modal-edit-group eliminado — edición inline en acordeones] -->
+    <div id="modal-edit-group" class="hidden">
+      <div>
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-lg" id="edit-group-title">Edit Layer Group</h3>
+          <span id="edit-group-range-badge" class="text-xs bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full font-mono"></span>
+        </div>
+
+        <input type="hidden" id="edit-group-id" />
+
+        <!-- Name -->
+        <div class="space-y-1">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Name</label>
+          <input id="edit-group-name" type="text"
+            class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+        </div>
+
+        <!-- Layer range (hidden for base group) -->
+        <div id="edit-group-range-row" class="flex gap-3">
+          <div class="flex-1 space-y-1">
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Layer start</label>
+            <input id="edit-group-start" type="number" min="1"
+              class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+          </div>
+          <div class="flex-1 space-y-1">
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Layer end</label>
+            <input id="edit-group-end" type="number" min="1"
+              class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+          </div>
+        </div>
+
+        <!-- Scaffold params section (shown for base/All Layers group) -->
+        <div id="edit-group-scaffold-section" class="space-y-3 border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold uppercase tracking-wider text-pink-600 flex items-center gap-1.5">
+            <i data-lucide="sliders" class="h-3.5 w-3.5"></i>
+            Structure Parameters
+          </p>
+
+          <!-- Layer Height -->
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Layer Height</label>
+            <div class="relative">
+              <input id="eg-layer-height" type="number" step="0.05" min="0.05" value="0.20"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm pr-10 text-right focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+              <span class="absolute right-2 top-1.5 text-[10px] text-slate-500">mm</span>
+            </div>
+          </div>
+
+          <!-- Perimeters -->
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Perimeters</label>
+            <div class="flex items-center border border-slate-200 rounded h-8 bg-white">
+              <button class="eg-stepper px-2 text-slate-500 hover:text-slate-900 select-none" data-target="eg-perimeters" data-delta="-1">−</button>
+              <input id="eg-perimeters" type="number" min="0" value="1"
+                class="w-full text-center text-sm outline-none bg-transparent" />
+              <button class="eg-stepper px-2 text-slate-500 hover:text-slate-900 select-none" data-target="eg-perimeters" data-delta="1">+</button>
+            </div>
+          </div>
+
+          <!-- Fill Density -->
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Fill Density</label>
+            <div class="flex items-center gap-2">
+              <input id="eg-fill-density" type="range" min="0" max="100" value="30"
+                class="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#D6006A]" />
+              <span id="eg-fill-density-val" class="text-xs w-8 text-right text-[#D6006A] font-medium">30%</span>
+            </div>
+          </div>
+
+          <!-- Fill Pattern -->
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Fill Pattern</label>
+            <select id="eg-fill-pattern"
+              class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#D6006A]">
+              <option value="rectilinear">Rectilinear</option>
+              <option value="grid" selected>Grid</option>
+              <option value="triangles">Triangles</option>
+              <option value="honeycomb">Honeycomb</option>
+              <option value="3dhoneycomb">3D Honeycomb</option>
+              <option value="gyroid">Gyroid</option>
+            </select>
+          </div>
+
+          <!-- Infill Angle -->
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Infill Angle</label>
+            <div class="relative">
+              <input id="eg-infill-angle" type="number" step="15" min="0" max="359" value="0"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm pr-6 text-right focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+              <span class="absolute right-2 top-1.5 text-[10px] text-slate-500">°</span>
+            </div>
+          </div>
+
+          <!-- Line Width -->
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Line Width</label>
+            <div class="relative">
+              <input id="eg-extrusion-width" type="number" step="0.05" min="0.1" max="2.0" value="0.45"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm pr-10 text-right focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+              <span class="absolute right-2 top-1.5 text-[10px] text-slate-500">mm</span>
+            </div>
+          </div>
+
+          <!-- Advanced scaffold params -->
+          <div class="eg-advanced hidden space-y-3 border-t border-dashed border-slate-200 pt-3">
+            <!-- First Layer Height -->
+            <div class="grid grid-cols-2 items-center gap-2">
+              <label class="text-sm">First Layer H.</label>
+              <div class="relative">
+                <input id="eg-first-layer-height" type="number" step="0.05" min="0.05" max="0.5" value="0.20"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm pr-10 text-right focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+                <span class="absolute right-2 top-1.5 text-[10px] text-slate-500">mm</span>
+              </div>
+            </div>
+            <!-- Top Solid Layers -->
+            <div class="grid grid-cols-2 items-center gap-2">
+              <label class="text-sm">Top Solid Layers</label>
+              <div class="flex items-center border border-slate-200 rounded h-8 bg-white">
+                <button class="eg-stepper px-2 text-slate-500 hover:text-slate-900 select-none" data-target="eg-top-layers" data-delta="-1">−</button>
+                <input id="eg-top-layers" type="number" min="0" value="0" class="w-full text-center text-sm outline-none bg-transparent" />
+                <button class="eg-stepper px-2 text-slate-500 hover:text-slate-900 select-none" data-target="eg-top-layers" data-delta="1">+</button>
+              </div>
+            </div>
+            <!-- Bottom Solid Layers -->
+            <div class="grid grid-cols-2 items-center gap-2">
+              <label class="text-sm">Bottom Solid Layers</label>
+              <div class="flex items-center border border-slate-200 rounded h-8 bg-white">
+                <button class="eg-stepper px-2 text-slate-500 hover:text-slate-900 select-none" data-target="eg-bottom-layers" data-delta="-1">−</button>
+                <input id="eg-bottom-layers" type="number" min="0" value="0" class="w-full text-center text-sm outline-none bg-transparent" />
+                <button class="eg-stepper px-2 text-slate-500 hover:text-slate-900 select-none" data-target="eg-bottom-layers" data-delta="1">+</button>
+              </div>
+            </div>
+            <!-- Infill Overlap -->
+            <div class="grid grid-cols-2 items-center gap-2">
+              <label class="text-sm">Infill Overlap</label>
+              <div class="relative">
+                <input id="eg-infill-overlap" type="number" step="1" min="0" max="50" value="15"
+                  class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm pr-6 text-right focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+                <span class="absolute right-2 top-1.5 text-[10px] text-slate-500">%</span>
+              </div>
+            </div>
+            <!-- External Perimeters First -->
+            <div class="flex items-center justify-between">
+              <label class="text-sm">Ext. Perimeters First</label>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="eg-ext-perimeters-first" class="sr-only peer">
+                <div class="w-8 h-4 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#D6006A]"></div>
+              </label>
+            </div>
+            <!-- Thin Walls -->
+            <div class="flex items-center justify-between">
+              <label class="text-sm">Thin Walls</label>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="eg-thin-walls" checked class="sr-only peer">
+                <div class="w-8 h-4 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#D6006A]"></div>
+              </label>
+            </div>
+            <!-- Solid Fill Pattern -->
+            <div class="grid grid-cols-2 items-center gap-2">
+              <label class="text-sm">Solid Pattern</label>
+              <select id="eg-solid-fill-pattern"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#D6006A]">
+                <option value="rectilinear" selected>Rectilinear</option>
+                <option value="monotonic">Monotonic</option>
+                <option value="concentric">Concentric</option>
+                <option value="hilbert_curve">Hilbert Curve</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="eg-toggle-advanced" class="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1">
+            <i data-lucide="chevron-down" class="h-3 w-3" id="eg-toggle-icon"></i>
+            <span id="eg-toggle-label">Show advanced</span>
+          </button>
+        </div>
+
+        <!-- Runtime params section -->
+        <div class="space-y-3 border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-600 flex items-center gap-1.5">
+            <i data-lucide="zap" class="h-3.5 w-3.5"></i>
+            Runtime Overrides
+          </p>
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Print Speed</label>
+            <div class="relative">
+              <input id="eg-print-speed" type="number" min="0" placeholder="e.g. 12"
+                class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm pr-12 text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+              <span class="absolute right-2 top-1.5 text-[10px] text-slate-500">mm/s</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 items-center gap-2">
+            <label class="text-sm">Tool index</label>
+            <input id="eg-tool-index" type="number" min="0" placeholder="e.g. 0"
+              class="flex h-8 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button id="modal-edit-group-cancel" class="flex-1 h-9 rounded-md border border-slate-200 text-sm font-medium hover:bg-slate-50">Cancel</button>
+          <button id="modal-edit-group-save" class="flex-1 h-9 rounded-md bg-[#D6006A] hover:bg-[#B5005A] text-white text-sm font-medium">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add Override Modal -->
+    <div id="modal-add-override" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div class="bg-white rounded-xl shadow-2xl p-6 w-[500px] space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-lg">Add Custom Override</h3>
+          <button id="modal-override-x" class="text-slate-400 hover:text-slate-700">
+            <i data-lucide="x" class="h-4 w-4"></i>
+          </button>
+        </div>
+
+        <!-- Parameter select -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Parameter</label>
+          <select id="override-param-select"
+            class="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#D6006A]">
+            <option value="">— Select a parameter —</option>
+          </select>
+        </div>
+
+        <!-- Description panel -->
+        <div id="override-param-desc-box"
+          class="hidden rounded-lg border-l-4 border-[#D6006A] bg-pink-50 px-3 py-2 text-xs text-pink-900 leading-relaxed space-y-1">
+          <div class="flex items-center gap-2">
+            <span id="override-param-desc-label" class="font-bold"></span>
+            <span id="override-param-desc-unit" class="text-pink-500 font-mono"></span>
+            <span class="ml-auto text-pink-400 font-mono text-[11px]" id="override-param-desc-key"></span>
+          </div>
+          <p id="override-param-desc-text" class="text-pink-800"></p>
+        </div>
+
+        <!-- Value input -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Value</label>
+          <div class="flex items-center gap-2">
+            <input id="override-param-value" type="text" placeholder="Enter value…"
+              class="flex-1 h-9 rounded-md border border-slate-200 bg-white px-3 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+            <span id="override-param-unit-badge"
+              class="hidden text-xs font-mono bg-slate-100 text-slate-500 px-2 py-1 rounded shrink-0"></span>
+          </div>
+        </div>
+
+        <!-- Footer buttons -->
+        <div class="flex gap-2 pt-1">
+          <button id="modal-override-cancel"
+            class="flex-1 h-9 rounded-md border border-slate-200 text-sm font-medium hover:bg-slate-50">Cancel</button>
+          <button id="modal-override-add"
+            class="flex-1 h-9 rounded-md bg-[#D6006A] hover:bg-[#B5005A] text-white text-sm font-medium">Add Override</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Header ─────────────────────────────────────────────────────────── -->
+    <header class="h-14 border-b border-slate-200 bg-white flex items-center justify-between px-4 shrink-0">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 bg-gradient-to-br from-pink-500 to-blue-500 rounded flex items-center justify-center text-white font-bold text-xl">B</div>
+        <span class="font-bold text-xl tracking-tight">BioPrintOS</span>
+        <span class="text-xs text-slate-400 mt-1">v0.5.0</span>
+      </div>
+
+      <div class="absolute left-1/2 -translate-x-1/2">
+        <input id="project-name" type="text" value="Untitled Project"
+          class="font-medium text-lg text-center bg-transparent border-b border-transparent hover:border-slate-300 focus:border-[#0088CC] focus:outline-none px-2 w-56" />
+      </div>
+
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-1">
+          <button id="btn-download" title="Download G-code"
+            class="hidden items-center justify-center gap-1.5 rounded-md text-sm font-medium border border-[#F59E0B] text-[#F59E0B] hover:bg-amber-50 h-9 px-3">
+            <i data-lucide="download" class="h-4 w-4"></i>
+            G-code
+          </button>
+          <button id="btn-gcode-save-edits" title="Save G-code edits"
+            class="hidden items-center justify-center gap-1.5 rounded-md text-sm font-medium border border-green-500 text-green-600 hover:bg-green-50 h-9 px-3">
+            <i data-lucide="save" class="h-4 w-4"></i>
+            Save Edits
+          </button>
+          <button class="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-slate-100 h-9 w-9" title="Save">
+            <i data-lucide="save" class="h-5 w-5"></i>
+          </button>
+          <button id="btn-slice"
+            class="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-[#0088CC] hover:bg-[#0077BB] text-white px-6 h-9 ml-1">
+            <i data-lucide="play" class="h-4 w-4"></i>
+            Slice
+          </button>
+          <button id="btn-live-print"
+            class="hidden inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-rose-500 hover:bg-rose-600 text-white px-6 h-9 ml-1 shadow-sm transition-all animate-pulse">
+            <i data-lucide="activity" class="h-4 w-4"></i>
+            Live Print
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+
+      <!-- ── Sidebar ───────────────────────────────────────────────────────── -->
+      <aside class="w-16 border-r border-slate-200 bg-white flex flex-col items-center py-4 shrink-0">
+        <nav class="flex flex-col gap-4 w-full">
+          <button data-tab="printers" class="sidebar-tab flex flex-col items-center gap-1 py-2 w-full transition-colors text-slate-500 hover:text-slate-900 hover:bg-gray-50">
+            <i data-lucide="printer" class="h-6 w-6"></i>
+            <span class="text-[10px] font-medium uppercase tracking-wider">Printers</span>
+          </button>
+          <button data-tab="tools" class="sidebar-tab flex flex-col items-center gap-1 py-2 w-full transition-colors text-slate-500 hover:text-slate-900 hover:bg-gray-50">
+            <i data-lucide="hammer" class="h-6 w-6"></i>
+            <span class="text-[10px] font-medium uppercase tracking-wider">Tools</span>
+          </button>
+          <button data-tab="scaffold" class="sidebar-tab flex flex-col items-center gap-1 py-2 w-full transition-colors text-[#0088CC] bg-blue-50 border-r-4 border-[#0088CC]">
+            <i data-lucide="grid-3x3" class="h-6 w-6"></i>
+            <span class="text-[10px] font-medium uppercase tracking-wider">Scaffold</span>
+          </button>
+          <button data-tab="live" class="sidebar-tab flex flex-col items-center gap-1 py-2 w-full transition-colors text-slate-500 hover:text-slate-900 hover:bg-gray-50">
+            <i data-lucide="activity" class="h-6 w-6"></i>
+            <span class="text-[10px] font-medium uppercase tracking-wider">Live</span>
+          </button>
+        </nav>
+        <div class="mt-auto">
+          <button class="p-2 text-slate-500 hover:text-slate-900 transition-colors">
+            <i data-lucide="settings" class="h-6 w-6"></i>
+          </button>
+        </div>
+      </aside>
+
+      <main class="flex flex-1 overflow-hidden">
+
+        <!-- ── Left config panel ─────────────────────────────────────────── -->
+        <div class="w-[320px] border-r border-slate-200 bg-[#F8F9FA] flex flex-col shrink-0 overflow-hidden">
+          <div class="p-4 border-b border-slate-200 bg-white flex items-center justify-between">
+            <h2 class="font-bold text-lg" id="panel-title">Scaffold Config</h2>
+            <span id="scaffold-id-badge" class="hidden text-[10px] font-mono bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full"></span>
+          </div>
+
+          <!-- SCAFFOLD PANEL -->
+          <div id="panel-scaffold" class="panel flex-1 overflow-y-auto p-3 space-y-3">
+
+            <!-- Hint: load an STL to start -->
+            <div id="scaffold-no-model" class="rounded-lg border border-slate-200 bg-white p-4 text-center space-y-2">
+              <i data-lucide="upload-cloud" class="h-8 w-8 text-slate-300 mx-auto"></i>
+              <p class="text-sm text-slate-400">Load an STL model to configure the scaffold</p>
+            </div>
+
+            <!-- Layer Groups (dynamic) -->
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Layer Groups</span>
+              </div>
+              <span id="groups-count" class="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">0</span>
+            </div>
+
+            <!-- Scaffold mode selector -->
+            <div id="scaffold-mode-selector" class="hidden flex rounded-lg border border-slate-200 bg-slate-50 overflow-hidden text-xs shadow-sm">
+              <button data-mode="basic" class="scaffold-mode-btn flex-1 px-2 py-1.5 font-semibold bg-[#D6006A] text-white">Basic</button>
+              <button data-mode="advanced" class="scaffold-mode-btn flex-1 px-2 py-1.5 font-medium border-l border-slate-200 text-slate-500 hover:bg-white">Advanced</button>
+              <button data-mode="expert" class="scaffold-mode-btn flex-1 px-2 py-1.5 font-medium border-l border-slate-200 text-slate-500 hover:bg-white">Expert</button>
+            </div>
+
+            <!-- Model Closure -->
+            <div id="model-closure-section" class="rounded-md border border-slate-200 bg-white px-3 py-2 space-y-2">
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Close model</span>
+                <div class="flex items-center gap-2 ml-auto">
+                  <span class="text-[10px] text-slate-400">Bot.</span>
+                  <div class="flex items-center border border-slate-200 rounded h-6 bg-white">
+                    <button class="closure-stepper px-1.5 text-slate-400 select-none text-xs" data-target="closure-bottom-layers" data-delta="-1">−</button>
+                    <input id="closure-bottom-layers" type="number" min="0" max="20" value="0" class="w-8 text-center text-xs outline-none bg-transparent" />
+                    <button class="closure-stepper px-1.5 text-slate-400 select-none text-xs" data-target="closure-bottom-layers" data-delta="1">+</button>
+                  </div>
+                  <span class="text-[10px] text-slate-400">Top</span>
+                  <div class="flex items-center border border-slate-200 rounded h-6 bg-white">
+                    <button class="closure-stepper px-1.5 text-slate-400 select-none text-xs" data-target="closure-top-layers" data-delta="-1">−</button>
+                    <input id="closure-top-layers" type="number" min="0" max="20" value="0" class="w-full text-center text-xs outline-none bg-transparent" />
+                    <button class="closure-stepper px-1.5 text-slate-400 select-none text-xs" data-target="closure-top-layers" data-delta="1">+</button>
+                  </div>
+                </div>
+              </div>
+              <!-- Params avanzados de cierre -->
+              <div class="hidden grid grid-cols-2 items-center gap-2" data-mode-level="advanced">
+                <label class="text-xs text-slate-600">1st layer height</label>
+                <div class="relative">
+                  <input id="closure-first-layer-height" type="number" step="0.05" min="0.05" value="0.20"
+                    class="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs pr-8 text-right focus:outline-none focus:ring-1 focus:ring-[#D6006A]" />
+                  <span class="absolute right-1.5 top-1 text-[10px] text-slate-400">mm</span>
+                </div>
+              </div>
+              <div class="hidden grid grid-cols-2 items-center gap-2" data-mode-level="advanced">
+                <label class="text-xs text-slate-600">Solid pattern</label>
+                <select id="closure-solid-fill-pattern"
+                  class="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#D6006A]">
+                  <option value="rectilinear" selected>rectilinear</option>
+                  <option value="monotonic">monotonic</option>
+                  <option value="concentric">concentric</option>
+                  <option value="hilbert_curve">hilbert_curve</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Layer stack visual strip -->
+            <div id="layer-strip-wrap" class="hidden space-y-0.5">
+              <div id="layer-strip" class="flex h-5 rounded overflow-hidden border border-slate-200 cursor-pointer"></div>
+              <div class="flex justify-between text-[9px] text-slate-400 font-mono px-0.5">
+                <span>0 mm</span>
+                <span id="layer-strip-top">— mm</span>
+              </div>
+            </div>
+
+            <div id="groups-container" class="space-y-2"></div>
+
+            <button id="btn-add-group"
+              class="inline-flex items-center justify-center rounded-md text-sm font-medium w-full border-dashed border-2 border-slate-200 h-10 text-[#0088CC] hover:text-[#0077BB] hover:bg-blue-50">
+              <i data-lucide="plus" class="h-4 w-4 mr-2"></i>
+              Add Layer Group
+            </button>
+
+          </div>
+
+
+
+          <!-- PRINTERS PANEL -->
+          <div id="panel-printers" class="panel hidden flex-1 overflow-y-auto p-4 space-y-3">
+            <div id="printers-list" class="space-y-2">
+              <!-- Rendered dynamically -->
+            </div>
+            <button id="btn-add-printer"
+              class="inline-flex items-center justify-center rounded-md text-sm font-medium w-full border-dashed border-2 border-slate-200 h-10 text-[#0088CC] hover:bg-blue-50">
+              <i data-lucide="plus" class="h-4 w-4 mr-2"></i>
+              Add Printer
+            </button>
+          </div>
+
+          <!-- TOOLS PANEL -->
+          <div id="panel-tools" class="panel hidden flex-1 overflow-y-auto p-4 space-y-3">
+            <div id="tools-list" class="space-y-2">
+              <!-- Rendered dynamically -->
+            </div>
+            <button id="btn-add-tool"
+              class="inline-flex items-center justify-center rounded-md text-sm font-medium w-full border-dashed border-2 border-slate-200 h-10 text-[#0088CC] hover:bg-blue-50">
+              <i data-lucide="plus" class="h-4 w-4 mr-2"></i>
+              Add Tool
+            </button>
+          </div>
+          
+          <!-- LIVE PRINT PANEL -->
+          <div id="panel-live" class="panel hidden flex-1 flex flex-col overflow-hidden bg-white">
+            <div class="flex-1 overflow-y-auto p-4 space-y-4">
+              <!-- Connection Card -->
+              <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-sm">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Connection</h3>
+                  <div id="live-conn-status" class="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-400">
+                    <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+                    Disconnected
+                  </div>
+                </div>
+                <div class="space-y-2">
+                  <button id="btn-live-connect" class="w-full h-8 rounded-md bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium transition-colors">
+                    Connect Printer
+                  </button>
+                </div>
+              </div>
+
+              <!-- Printer State Card (Klipper upload mode) -->
+              <div id="live-printer-state-card" class="hidden rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-sm">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Printer State</h3>
+                  <span id="live-klipper-state" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">—</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div class="rounded-md bg-slate-50 px-2 py-1.5">
+                    <div class="text-[9px] font-bold uppercase text-slate-400">Hotend</div>
+                    <div id="live-temp-hotend" class="font-mono text-slate-700">— / —</div>
+                  </div>
+                  <div class="rounded-md bg-slate-50 px-2 py-1.5">
+                    <div class="text-[9px] font-bold uppercase text-slate-400">Bed</div>
+                    <div id="live-temp-bed" class="font-mono text-slate-700">— / —</div>
+                  </div>
+                </div>
+                <button id="btn-live-firmware-restart" class="hidden w-full h-7 rounded-md border border-amber-300 text-amber-700 text-[11px] font-bold hover:bg-amber-50">
+                  Firmware Restart
+                </button>
+              </div>
+
+              <!-- Control Card -->
+              <div id="live-control-card" class="opacity-50 pointer-events-none rounded-xl border border-slate-200 bg-white p-4 space-y-4 shadow-sm transition-opacity">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Control</h3>
+                  <span id="live-print-badge" class="hidden text-[9px] font-bold uppercase tracking-widest bg-rose-500 text-white px-1.5 py-0.5 rounded-full animate-pulse">Printing</span>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="btn-live-start" class="col-span-2 h-9 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md shadow-rose-200 transition-all active:scale-95">
+                    <i data-lucide="play" class="h-4 w-4 fill-current"></i> Start Print
+                  </button>
+                  <button id="btn-live-pause" class="h-8 rounded-md border border-slate-200 text-slate-600 text-xs font-medium hover:bg-slate-50">
+                    Pause
+                  </button>
+                  <button id="btn-live-stop" class="h-8 rounded-md border border-rose-200 text-rose-600 text-xs font-medium hover:bg-rose-50">
+                    Stop
+                  </button>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100">
+                  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Step-by-Step</p>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-live-step-line" class="h-8 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold hover:bg-slate-200 transition-colors">
+                      Next Line
+                    </button>
+                    <button id="btn-live-step-motion" class="h-8 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold hover:bg-blue-100 transition-colors">
+                      Next Move
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Progress Card -->
+              <div id="live-progress-card" class="hidden rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-sm">
+                <div class="flex justify-between items-end">
+                  <div class="space-y-0.5">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Progress</p>
+                    <p id="live-progress-text" class="text-xl font-mono font-bold text-slate-700">0%</p>
+                  </div>
+                  <div class="text-right">
+                    <p id="live-line-text" class="text-[10px] font-mono text-slate-400">Line 0 / 0</p>
+                  </div>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                  <div id="live-progress-bar" class="bg-rose-500 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Terminal Console -->
+            <div class="border-t border-slate-200 bg-slate-900 flex flex-col h-48">
+              <div class="px-3 py-1.5 flex items-center justify-between bg-slate-800 shrink-0">
+                <span class="text-[9px] font-bold uppercase tracking-widest text-slate-400">Terminal</span>
+                <button id="btn-live-clear-terminal" class="text-[9px] text-slate-500 hover:text-white uppercase font-bold">Clear</button>
+              </div>
+              <div id="live-terminal" class="flex-1 overflow-y-auto p-2 font-mono text-[10px] text-emerald-400 space-y-0.5 selection:bg-emerald-500/30">
+                <div class="text-slate-500">Terminal initialized. Awaiting connection...</div>
+              </div>
+            </div>
+          </div>
+
+
+        </div>
+
+        <!-- ── 3D Visualizer ──────────────────────────────────────────────── -->
+        <div id="visualizer" class="flex-1 relative bg-[#f4f6f8]">
+
+          <!-- Toast notifications (inside viewer) -->
+          <div id="toast-container"></div>
+
+          <!-- Three.js canvas — llena todo el espacio -->
+          <canvas id="three-canvas" class="absolute inset-0 w-full h-full"></canvas>
+
+          <!-- Drop overlay (visible hasta cargar STL) -->
+          <div id="drop-overlay"
+            class="absolute inset-0 flex flex-col items-center justify-center gap-6 z-10 bg-slate-50/50 backdrop-blur-[2px]">
+            
+            <h2 class="text-2xl font-bold text-slate-800 mb-2">Get started with a model</h2>
+            
+            <div class="flex gap-6">
+              <!-- Cube Option -->
+              <div id="load-cube" class="flex flex-col items-center gap-4 p-8 w-48 rounded-2xl border-2 border-slate-200 hover:border-[#D6006A] hover:bg-pink-50/50 transition-all bg-white/90 shadow-sm cursor-pointer group">
+                <i data-lucide="box" class="h-12 w-12 text-slate-300 group-hover:text-[#D6006A]"></i>
+                <div class="text-center">
+                  <p class="font-bold text-slate-700">Cube</p>
+                  <p class="text-xs text-slate-400 italic">10x10x10 mm</p>
+                </div>
+              </div>
+
+              <!-- Cylinder Option -->
+              <div id="load-cilinder" class="flex flex-col items-center gap-4 p-8 w-48 rounded-2xl border-2 border-slate-200 hover:border-[#0088CC] hover:bg-blue-50/50 transition-all bg-white/90 shadow-sm cursor-pointer group">
+                <i data-lucide="circle" class="h-12 w-12 text-slate-300 group-hover:text-[#0088CC]"></i>
+                <div class="text-center">
+                  <p class="font-bold text-slate-700">Cylinder</p>
+                  <p class="text-xs text-slate-400 italic">Ø10 x 10 mm</p>
+                </div>
+              </div>
+
+              <!-- Manual Upload Option -->
+              <div id="load-custom-stl" class="flex flex-col items-center gap-4 p-8 w-48 rounded-2xl border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/50 transition-all bg-white/90 shadow-sm cursor-pointer group"
+                onclick="document.getElementById('stl-input').click()">
+                <i data-lucide="upload-cloud" class="h-12 w-12 text-slate-300 group-hover:text-blue-500"></i>
+                <div class="text-center">
+                  <p class="font-bold text-slate-700">Custom STL</p>
+                  <p class="text-xs text-slate-400">Drop or browse</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Visualizer UI Controls (Top-Left) -->
+          <div class="absolute top-4 left-4 z-20 flex flex-col gap-2.5 items-start">
+            
+            <!-- G-code legend + mode toggle (shown after slice) -->
+            <div id="gcode-legend" class="hidden flex items-center gap-3 bg-white border border-slate-200 rounded-lg px-2 py-1.5 shadow-sm text-xs font-medium">
+              <!-- Three-button color mode toggle -->
+              <div class="flex rounded-md bg-slate-100 p-0.5 gap-0.5">
+                <button id="btn-color-type" class="px-3 py-1 rounded-md transition-colors duration-200 cursor-pointer focus:outline-none bg-white text-slate-900 border border-slate-200" title="Color by segment type">Type</button>
+                <button id="btn-color-tool" class="px-3 py-1 rounded-md transition-colors duration-200 cursor-pointer focus:outline-none text-slate-600 hover:bg-slate-50" title="Color by tool">Tool</button>
+                <button id="btn-color-group" class="px-3 py-1 rounded-md transition-colors duration-200 cursor-pointer focus:outline-none text-slate-600 hover:bg-slate-50" title="Color by group">Groups</button>
+              </div>
+              <!-- Separador -->
+              <span class="h-4 w-px bg-slate-200 shrink-0 mx-1"></span>
+              <!-- Toggle: Volume ↔ Lines -->
+              <span class="text-slate-400 shrink-0">Beads</span>
+              <button id="btn-gcode-thickness-mode" role="switch" aria-checked="false" title="Switch display mode"
+                class="relative w-9 h-5 rounded-full bg-slate-200 transition-colors duration-200 cursor-pointer shrink-0 focus:outline-none">
+                <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200"></span>
+              </button>
+              <span class="text-slate-400 shrink-0">Lines</span>
+              <!-- Separador -->
+              <span class="h-4 w-px bg-slate-200 shrink-0 mx-1"></span>
+              <!-- Edit mode toggle -->
+              <button id="btn-gcode-edit-mode" title="Toggle edit mode (Ctrl+hover to edit segments)"
+                class="px-2 py-1 rounded-md text-xs font-medium text-slate-600 border border-slate-200 hover:bg-slate-50 transition-all opacity-60">
+                ✎ Edit
+              </button>
+              <!-- Separador -->
+              <span class="h-4 w-px bg-slate-200 shrink-0 mx-1"></span>
+              <!-- Leyenda dinámica -->
+              <span id="gcode-legend-items" class="flex items-center gap-3">
+                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-[#D6006A] inline-block rounded"></span>Perimeter</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-[#0070F3] inline-block rounded"></span>Infill</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-[#F59E0B] inline-block rounded"></span>Support</span>
+              </span>
+            </div>
+
+            <!-- STL filename chip -->
+            <div id="stl-chip" class="hidden flex items-center gap-2 bg-white border border-slate-200 rounded-full px-3 py-1.5 text-xs font-medium shadow-sm">
+              <i data-lucide="box" class="h-3.5 w-3.5 text-[#0088CC]"></i>
+              <span id="stl-chip-name"></span>
+              <button id="btn-remove-stl" class="ml-1 text-slate-400 hover:text-red-500" title="Remove STL">
+                <i data-lucide="x" class="h-3 w-3"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- View toggle toolbar (top-right) -->
+          <div class="absolute top-4 right-4 z-20 flex gap-1 bg-white border border-slate-200 rounded-lg shadow-sm p-1">
+            <button id="btn-view-model" title="Model view"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 active-view-btn">
+              <i data-lucide="box" class="h-3.5 w-3.5"></i> Model
+            </button>
+            <button id="btn-view-gcode" title="G-code view"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-slate-600 hover:bg-slate-100">
+              <i data-lucide="layers" class="h-3.5 w-3.5"></i> G-code
+            </button>
+          </div>
+
+
+          <!-- Layer slider (G-code mode) -->
+          <div id="layer-slider-container" class="hidden absolute right-6 top-14 bottom-14 z-20 flex flex-col items-end gap-2 py-2 pointer-events-none">
+            <span id="layer-label" class="pointer-events-auto text-[10px] font-mono font-bold text-slate-500 bg-white/80 backdrop-blur-sm border border-slate-200 px-2 py-1 rounded-full whitespace-nowrap mb-2 shadow-sm">Layer — / —</span>
+            <div class="flex-1 flex items-center justify-center w-10 overflow-visible relative py-4">
+              <input id="layer-slider-from" type="range" min="0" max="100" value="0"
+                class="accent-[#0070F3] cursor-pointer pointer-events-auto" title="From layer" />
+              <input id="layer-slider-to" type="range" min="0" max="100" value="100"
+                class="accent-[#F59E0B] cursor-pointer pointer-events-auto" title="To layer" />
+            </div>
+          </div>
+
+          <!-- Viewport controls (bottom-right) -->
+          <div class="absolute bottom-4 right-4 z-20 flex gap-1">
+            <button onclick="if(window._controls) window._controls.reset()" title="Reset view"
+              class="w-9 h-9 bg-white border border-slate-200 rounded shadow-sm flex items-center justify-center hover:bg-gray-50 text-base text-slate-600">⟲</button>
+          </div>
+
+          <!-- Playback controls (bottom-center) -->
+          <!-- Playback controls (bottom-center) -->
+          <div id="playback-controls" class="hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 bg-white/80 backdrop-blur-md border border-slate-200/60 rounded-xl px-3 py-1.5 shadow-lg transition-all hover:bg-white/95 group w-3/4 max-w-4xl">
+            
+            <div class="flex items-center gap-2 border-r border-slate-200/50 pr-3 shrink-0 relative z-10">
+              <button id="btn-playback-stop" title="Stop & Reset" class="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                <i data-lucide="square" class="h-3 w-3 fill-current"></i>
+              </button>
+              <button id="btn-playback-play" title="Play / Pause" class="p-1.5 rounded-lg bg-[#0088CC] hover:bg-[#0077BB] text-white shadow-sm transition-all active:scale-95">
+                <i data-lucide="play" id="icon-playback-play" class="h-3.5 w-3.5 fill-current"></i>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-1 border-r border-slate-200/50 pr-3 shrink-0">
+              <div class="flex items-center bg-slate-100 rounded px-0.5 py-0.5 gap-0.5">
+                <button class="speed-btn px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-500 hover:text-[#0088CC] transition-all bg-white shadow-sm active" data-speed="1">1x</button>
+                <button class="speed-btn px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-500 hover:text-[#0088CC] transition-all" data-speed="10">10x</button>
+                <button class="speed-btn px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-500 hover:text-[#0088CC] transition-all" data-speed="20">20x</button>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-0.5 flex-1 min-w-0">
+              <div class="flex justify-between items-center px-1">
+                <span id="playback-step-label" class="text-[9px] font-mono font-bold text-slate-400 uppercase tracking-tight truncate">Step 0 / 0</span>
+                <span id="playback-layer-label" class="text-[9px] font-mono font-medium text-slate-400 shrink-0">Layer 1</span>
+              </div>
+              <input id="playback-slider" type="range" min="0" max="100" value="0" 
+                class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#0088CC]" />
+            </div>
+
+            <div class="flex items-center gap-0.5 border-l border-slate-200/50 pl-2 shrink-0">
+              <button id="btn-playback-step-prev" title="Previous Step" class="p-1 rounded hover:bg-slate-100 text-slate-400">
+                <i data-lucide="chevron-left" class="h-3.5 w-3.5"></i>
+              </button>
+              <button id="btn-playback-step-next" title="Next Step" class="p-1 rounded hover:bg-slate-100 text-slate-400">
+                <i data-lucide="chevron-right" class="h-3.5 w-3.5"></i>
+              </button>
+            </div>
+            <label class="flex items-center gap-1.5 border-l border-slate-200/50 pl-3 shrink-0 cursor-pointer select-none" title="Show / hide print head">
+              <input type="checkbox" id="chk-show-printhead" checked class="accent-[#0088CC] w-3 h-3 cursor-pointer">
+              <span class="text-[9px] font-medium text-slate-500 uppercase tracking-tight whitespace-nowrap">Needle</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- ── Right panel ────────────────────────────────────────────────── -->
+        <div class="w-[300px] border-l border-slate-200 bg-[#F8F9FA] flex flex-col shrink-0 p-3 gap-3 overflow-y-auto">
+
+          <!-- Model Transformation card (STL view only) -->
+          <div id="panel-transformations" class="hidden rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div class="py-3 px-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
+              <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                <i data-lucide="move-3d" class="h-4 w-4"></i>
+                Model Transformations
+              </h3>
+              <div class="flex items-center gap-2">
+                <button id="btn-center-on-bed" title="Center model on bed" class="text-slate-400 hover:text-[#0088CC] transition-colors">
+                  <i data-lucide="align-center" class="h-3.5 w-3.5"></i>
+                </button>
+                <button id="btn-reset-transforms" title="Reset all transformations" class="text-slate-400 hover:text-[#0088CC] transition-colors">
+                  <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+                </button>
+              </div>
+            </div>
+            
+            <!-- Tabs Header -->
+            <div class="flex border-b border-slate-100 bg-slate-50/30">
+              <button data-transform-tab="translate" class="transform-tab flex-1 flex flex-col items-center py-2 gap-1 border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-all active">
+                <i data-lucide="move" class="h-3.5 w-3.5"></i>
+                <span class="text-[9px] font-bold uppercase tracking-widest">Move</span>
+              </button>
+              <button data-transform-tab="rotate" class="transform-tab flex-1 flex flex-col items-center py-2 gap-1 border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-all">
+                <i data-lucide="rotate-cw" class="h-3.5 w-3.5"></i>
+                <span class="text-[9px] font-bold uppercase tracking-widest">Rotate</span>
+              </button>
+              <button data-transform-tab="scale" class="transform-tab flex-1 flex flex-col items-center py-2 gap-1 border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-all">
+                <i data-lucide="maximize" class="h-3.5 w-3.5"></i>
+                <span class="text-[9px] font-bold uppercase tracking-widest">Scale</span>
+              </button>
+            </div>
+
+            <div class="p-3">
+              <!-- Content: Move -->
+              <div id="tab-content-translate" class="transform-tab-content space-y-3">
+                <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Position Offset (mm)
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="relative">
+                    <span class="absolute left-2 top-1.5 text-[10px] text-slate-400 font-mono">X</span>
+                    <input id="trans-pos-x" type="number" step="0.5" value="0" class="h-8 w-full rounded border border-slate-200 bg-white pl-5 pr-2 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                  <div class="relative">
+                    <span class="absolute left-2 top-1.5 text-[10px] text-slate-400 font-mono">Y</span>
+                    <input id="trans-pos-y" type="number" step="0.5" value="0" class="h-8 w-full rounded border border-slate-200 bg-white pl-5 pr-2 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                </div>
+                <p class="text-[9px] text-slate-400 italic">Drag the model to move it across the bed.</p>
+              </div>
+
+              <!-- Content: Rotate -->
+              <div id="tab-content-rotate" class="transform-tab-content hidden space-y-3">
+                <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Rotation Angles (deg)
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <div class="relative">
+                    <span class="absolute left-1.5 top-1.5 text-[10px] text-slate-400 font-mono">X</span>
+                    <input id="trans-rot-x" type="number" step="15" value="0" class="h-8 w-full rounded border border-slate-200 bg-white pl-4 pr-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                  <div class="relative">
+                    <span class="absolute left-1.5 top-1.5 text-[10px] text-slate-400 font-mono">Y</span>
+                    <input id="trans-rot-y" type="number" step="15" value="0" class="h-8 w-full rounded border border-slate-200 bg-white pl-4 pr-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                  <div class="relative">
+                    <span class="absolute left-1.5 top-1.5 text-[10px] text-slate-400 font-mono">Z</span>
+                    <input id="trans-rot-z" type="number" step="15" value="0" class="h-8 w-full rounded border border-slate-200 bg-white pl-4 pr-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                </div>
+                <p class="text-[9px] text-slate-400 italic">Use the rotation gizmo to orient the model.</p>
+              </div>
+
+              <!-- Content: Scale -->
+              <div id="tab-content-scale" class="transform-tab-content hidden space-y-3">
+                <div class="flex items-center justify-between mb-2">
+                  <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Uniform Scale
+                  </div>
+                  <span id="trans-scale-val" class="text-xs font-mono font-bold text-[#0088CC]">1.00x</span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <input id="trans-scale" type="range" min="0.1" max="5.0" step="0.05" value="1.0" class="flex-1 h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-[#0088CC]" />
+                  <input id="trans-scale-num" type="number" step="0.01" min="0.1" value="1.0" class="w-14 h-7 rounded border border-slate-200 bg-white px-1 text-xs text-center focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                </div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mt-2">Per-Axis Scale</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <div class="relative">
+                    <span class="absolute left-1.5 top-1.5 text-[10px] text-slate-400 font-mono">X</span>
+                    <input id="trans-scale-x" type="number" step="0.01" min="0.01" value="1.0" class="h-8 w-full rounded border border-slate-200 bg-white pl-4 pr-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                  <div class="relative">
+                    <span class="absolute left-1.5 top-1.5 text-[10px] text-slate-400 font-mono">Y</span>
+                    <input id="trans-scale-y" type="number" step="0.01" min="0.01" value="1.0" class="h-8 w-full rounded border border-slate-200 bg-white pl-4 pr-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                  <div class="relative">
+                    <span class="absolute left-1.5 top-1.5 text-[10px] text-slate-400 font-mono">Z</span>
+                    <input id="trans-scale-z" type="number" step="0.01" min="0.01" value="1.0" class="h-8 w-full rounded border border-slate-200 bg-white pl-4 pr-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-[#0088CC]" />
+                  </div>
+                </div>
+                <p class="text-[9px] text-slate-400 italic">Uniform sets all axes equally. Per-axis or gizmo for individual control.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Preview card -->
+          <div class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="py-3 px-4 border-b border-slate-200">
+              <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Live Preview</h3>
+            </div>
+            <div class="p-4 space-y-3">
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-slate-500">Scaffold ID:</span>
+                <span class="text-xs font-mono text-slate-400 truncate max-w-[120px]" id="stat-scaffold-id">—</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-slate-500">Layers (total):</span>
+                <span class="text-sm font-mono font-bold" id="stat-layers">—</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-slate-500">Groups applied:</span>
+                <span class="text-sm font-mono font-bold" id="stat-groups">—</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-slate-500">Tools applied:</span>
+                <span class="text-sm font-mono font-bold" id="stat-tools">—</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-slate-500">Status:</span>
+                <span class="text-sm font-bold text-slate-500" id="stat-status">—</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Slice progress bar -->
+          <div id="slice-progress" class="hidden space-y-1.5 mt-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs text-slate-500" id="slice-progress-step">Iniciando…</span>
+              <span class="text-xs font-mono text-slate-500" id="slice-progress-pct">0%</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-1.5">
+              <div id="slice-progress-bar"
+                   class="bg-[#0088CC] h-1.5 rounded-full transition-all duration-500"
+                   style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Slice progress / result -->
+          <div id="slice-result" class="hidden rounded-xl border border-green-200 bg-green-50 shadow-sm p-4 space-y-2">
+            <div class="flex items-center gap-2 text-green-700 font-semibold text-sm">
+              <i data-lucide="check-circle-2" class="h-5 w-5"></i>
+              Slice complete
+            </div>
+            <p class="text-xs text-green-600" id="slice-result-detail"></p>
+          </div>
+
+          <!-- G-code preview -->
+          <div class="rounded-xl border border-slate-200 bg-white shadow-sm flex-1 flex flex-col overflow-hidden min-h-[200px]">
+            <div class="py-3 px-4 border-b border-slate-200">
+              <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">G-code Preview</h3>
+            </div>
+            <div class="p-3 flex-1 font-mono text-xs overflow-y-auto bg-gray-50 leading-5" id="gcode-preview">
+              <p class="text-slate-400 text-center mt-4">Run Slice to see G-code</p>
+            </div>
+          </div>
+
+        </div>
+      </main>
+    </div>
+
+    <!-- ── Footer ────────────────────────────────────────────────────────────── -->
+    <footer class="h-8 border-t border-slate-200 bg-[#F8F9FA] flex items-center justify-between px-3 text-[11px] font-medium text-slate-500 shrink-0">
+      <div class="flex items-center gap-4">
+        <div id="status-badge" class="flex items-center gap-1.5 bg-green-100 text-green-700 px-2 py-0.5 rounded uppercase font-bold tracking-wider ready">
+          Ready
+        </div>
+        <div class="flex items-center gap-1.5">
+          <i data-lucide="file-text" class="h-3.5 w-3.5"></i>
+          <span id="footer-filename">No project loaded</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-6">
+        <div class="flex items-center gap-1.5">
+          <i data-lucide="thermometer" class="h-3.5 w-3.5"></i>
+          <span id="footer-temp">—</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <div id="conn-dot" class="w-2 h-2 rounded-full bg-slate-300"></div>
+          <span id="conn-label">Disconnected</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <i data-lucide="info" class="h-3.5 w-3.5"></i>
+          <span>BioPrintOS v0.5.0</span>
+        </div>
+      </div>
+    </footer>
+
+    <div id="toast-container"></div>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script type="module" src="/static/script.js"></script>
+  </body>
+</html>
